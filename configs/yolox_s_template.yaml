@@ -1,0 +1,80 @@
+# YOLOX-s 通用模板（开发文档 §3 / §7.3）
+# 用法 A（推荐）：数据是固定结构（img/ + label/ + classes.txt）→ 直接跑 train.bat，本文件不用改
+# 用法 B：cp configs/yolox_s_template.yaml configs/my.yaml，改下面 2 处必改项（★），
+#         另建议改 exp_name（不改会写进同名 workdirs/ 覆盖上次实验）
+
+# ================= 实验 =================
+exp_name: yolox_s_template   # ★建议改
+seed: 0
+device: auto                  # auto | cpu | cuda | cuda:0
+
+# ================= 模型 =================
+model:
+  name: yolox_s
+  depth: 0.33
+  width: 0.50
+  strides: [8, 16, 32]
+  act: silu
+
+# ================= 数据 =================
+data:
+  format: voc                 # ★必改（标注不是 VOC 时写 yolo）
+  dataset_dir: TEST           # 固定结构数据集根（含 img/ label/ classes.txt），换数据改这里
+  classes_file: null          # 留空 → 用 dataset_dir/classes.txt
+  train_ann: datasets/my/train.txt   # ★必改
+  val_ann:   datasets/my/val.txt     # ★必改
+  # auto = 从 classes.txt 读（行序即类别编号，推荐）；也可写显式列表，或 null（旧行为：从标注收集）
+  class_names: auto
+  keep_ratio: true
+
+  # ---- 尺寸策略（详见 §4.6）----
+  size_mode: dynamic          # dynamic | fixed
+  input_size: [640, 640]      # 仅 fixed 模式生效
+  dynamic:
+    target_pixels: 409600     # 像素预算；小目标多可升 921600，但须同步提高 max_side（§12）
+    jitter: [0.7, 1.3]
+    min_side: 256             # 必须为 32 的倍数
+    max_side: 1280            # 宽高比 >4 的数据建议 1536
+    stride: 32
+    sort_jitter: 0.15
+    upscale_limit: 2.0
+  mosaic_prob: 0.3            # 字符/文字类 0.3（拼贴会缩小目标，见 §4.6.3）；小目标多可 0.5–0.7
+  mixup_prob: 0.0
+  degrees: 0.0                # 有方向语义时保持 0
+  shear: 0.0
+  translate: 0.05
+  scale: [0.8, 1.2]
+  hsv_prob: 0.3
+  flip_prob: 0.0              # 文字/字符必须 0
+  num_workers: 4
+  cache_images: false         # 小数据集（<1000 张）建议 true，可省掉每轮重复解码
+
+# ================= 训练 =================
+train:
+  epochs: 300
+  batch_size: 4
+  basic_lr_per_img: 0.00015625
+  momentum: 0.9
+  weight_decay: 0.0005
+  warmup_epochs: 5
+  lr_scheduler: cosine
+  min_lr_ratio: 0.05
+  val_batch_size: 1
+  no_aug_epochs: 15
+  ema: true
+  ema_decay: 0.9998
+  clip_grad: 10.0             # 梯度范数上限。0.1 会把每步更新压掉两个数量级（实测梯度范数 20~200）
+  print_interval: 10
+  eval_interval: 5
+  save_history_ckpt: false
+  pretrained: coco
+  iou_loss: iou
+  dashboard: true             # 训练时自动启动实时看板（默认 127.0.0.1:8080）
+  dashboard_port: 8080        # 端口被占用会自动顺延；--no-dashboard 可关闭
+
+# ================= 测试 =================
+test:
+  conf_thre: 0.25
+  nms_thre: 0.45
+  max_dets: 500               # 每图每类保留的最大检测数（报告用）
+  test_size: [640, 640]       # 仅 fixed 模式生效

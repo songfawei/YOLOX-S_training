@@ -1,0 +1,75 @@
+# YOLOX-s 默认配置（开发文档 §6.1）— 拿到即可跑：指向 datasets/demo，16 字符类
+# 换数据集：必改 data.train_ann / data.val_ann / data.class_names 三处，见 §7.3
+
+# ================= 实验 =================
+exp_name: yolox_s_demo
+seed: 0
+device: auto                  # auto | cpu | cuda | cuda:0
+
+# ================= 模型 =================
+model:
+  name: yolox_s
+  depth: 0.33
+  width: 0.50
+  strides: [8, 16, 32]
+  act: silu
+
+# ================= 数据 =================
+data:
+  format: voc                 # voc | yolo
+  train_ann: datasets/demo/train.txt
+  val_ann:   datasets/demo/val.txt
+  class_names: ['0','1','2','3','4','5','6','7','8','9','A','B','C','S','T','Z']
+  keep_ratio: true            # letterbox 保持比例（动态尺寸下恒为 true）
+
+  # ---- 尺寸策略（详见 §4.6）----
+  size_mode: dynamic          # dynamic（推荐，异构尺寸）| fixed（固定 input_size）
+  input_size: [960, 320]      # 仅 fixed 模式使用；dynamic 模式下不生效（尺寸由 §4.6.2 规划）
+  dynamic:
+    target_pixels: 409600     # 每 batch 像素预算 W*H，≈640×640 算力；CPU 想更快改 307200
+    jitter: [0.7, 1.3]        # 每 batch 像素预算抖动 → 等价多尺度训练
+    min_side: 256             # 单边下限（必须为 32 的倍数，启动时校验）
+    max_side: 1280            # 单边上限，决定最宽档的分辨率上限（最宽条带 r≈4.4 时可提到 1536，见 §4.6.2）
+    stride: 32                # 尺寸对齐粒度
+    sort_jitter: 0.15         # batch 按长宽比分桶时的相对抖动，0=严格分桶
+    upscale_limit: 2.0        # 推理时最大放大倍数（防小图插值伪影）
+  mosaic_prob: 0.5
+  mixup_prob: 0.0
+  degrees: 0.0                # 字符不旋转
+  shear: 0.0
+  translate: 0.05
+  scale: [0.8, 1.2]
+  hsv_prob: 0.3
+  flip_prob: 0.0              # 字符禁止水平翻转
+  num_workers: 4
+  cache_images: false
+
+# ================= 训练 =================
+train:
+  epochs: 100
+  batch_size: 4
+  basic_lr_per_img: 0.00015625   # = 0.01/64，实际 lr = 该值 × batch_size
+  momentum: 0.9
+  weight_decay: 0.0005
+  warmup_epochs: 5
+  lr_scheduler: cosine           # cosine | const
+  min_lr_ratio: 0.05             # cosine 终点 = basic_lr_per_img × batch_size × 该比例
+  val_batch_size: 1              # 验证固定 batch=1 + 逐图动态，与 val.py 保持一致（§4.6.4 / §9.6）
+  no_aug_epochs: 15              # 最后 15 epoch 关闭增强
+  ema: true
+  ema_decay: 0.9998
+  clip_grad: 10.0                # 梯度范数上限（0.1 会把每步更新压掉两个数量级）
+  print_interval: 10
+  eval_interval: 5
+  save_history_ckpt: false
+  pretrained: coco               # coco | none | 本地 .pth 路径
+  iou_loss: iou                  # iou | giou
+  dashboard: true                # 训练时自动启动实时看板（默认 127.0.0.1:8080）
+  dashboard_port: 8080           # 被占用自动顺延；--no-dashboard 关闭
+
+# ================= 测试 =================
+test:
+  conf_thre: 0.25
+  nms_thre: 0.45
+  max_dets: 500                # 每图每类保留的最大检测数（报告用）；与 pycocotools 对账时双方都要设 100
+  test_size: [960, 320]       # 仅 size_mode=fixed 时使用；dynamic 下推理逐图动态（§4.6.4），本项不生效

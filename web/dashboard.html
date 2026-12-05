@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>训练实时看板</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230071e3'/%3E%3Cpath d='M7 21.5l6-6.8 4.4 3.3L25 8' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f5f5f7;
+    --surface:#ffffff;
+    --surface-soft:#fafafc;
+    --text:#1d1d1f;
+    --text-2:#6e6e73;
+    --text-3:#8e8e93;
+    --hairline:rgba(0,0,0,.07);
+    --hairline-2:#e8e8ed;
+    --blue:#0071e3;
+    --green-bright:#34c759;
+    --red:#d70015;
+    --radius-lg:20px;
+    --radius:14px;
+    --radius-sm:10px;
+    --shadow:0 1px 1px rgba(0,0,0,.03),0 10px 30px -18px rgba(0,0,0,.22);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .shell{max-width:1240px;margin:0 auto;padding:26px 22px 40px;display:flex;flex-direction:column;gap:16px}
+
+  /* ---------------------------------------------------------------- 顶栏 */
+  .topbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:2px 4px}
+  .brand{display:flex;align-items:center;gap:11px;min-width:0}
+  .brand-mark{
+    width:30px;height:30px;border-radius:9px;flex:none;
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(150deg,#0a84ff,#0060d1);
+    box-shadow:0 4px 12px -4px rgba(0,113,227,.55);
+  }
+  .brand-mark svg{display:block}
+  .brand-title{font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
+  .brand-sub{font-size:12px;color:var(--text-3);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+  .topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+  .badge{
+    font-size:11.5px;font-weight:600;letter-spacing:.02em;
+    padding:4px 11px;border-radius:999px;background:#f2f2f5;color:var(--text-2);
+    border:1px solid transparent;white-space:nowrap;
+  }
+  .s-running{background:#e8f8ec;color:#1a7f37}
+  .s-finished{background:#e9f2ff;color:#0b5fbf}
+  .s-failed,.s-dead{background:#fdecec;color:#c1121f}
+  .s-killed{background:#fff4e5;color:#9a5b00}
+  .s-unknown{background:#f2f2f5;color:#6e6e73}
+
+  .conn{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-3);padding:0 2px}
+  .dot{width:7px;height:7px;border-radius:50%;background:#c7c7cc;display:inline-block;transition:background .3s}
+  .dot.on{background:var(--green-bright);box-shadow:0 0 0 3px rgba(52,199,89,.16)}
+  .dot.off{background:var(--red);box-shadow:0 0 0 3px rgba(215,0,21,.12)}
+
+  select{
+    font:inherit;font-size:13px;color:var(--text);
+    appearance:none;-webkit-appearance:none;
+    padding:7px 30px 7px 12px;border-radius:var(--radius-sm);
+    border:1px solid #d9d9df;background:#fff no-repeat right 10px center;
+    background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    cursor:pointer;transition:border-color .2s,box-shadow .2s;
+  }
+  select:hover{border-color:#c3c3ca}
+  select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,113,227,.15)}
+
+  /* ---------------------------------------------------------------- 卡片 */
+  .card{
+    background:var(--surface);border:1px solid var(--hairline);
+    border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:22px 24px;
+  }
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+  .card-title{font-size:13.5px;font-weight:600;letter-spacing:-.005em}
+  .card-note{font-size:12px;color:var(--text-3)}
+
+  /* ---------------------------------------------------------------- 轮次主视觉 */
+  .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:32px;padding:26px 28px 24px}
+  .hero-left{display:flex;flex-direction:column;justify-content:center}
+  .hero-eyebrow{
+    font-size:11.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--text-3);display:flex;align-items:center;gap:7px;
+  }
+  .hero-eyebrow::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--blue)}
+  .hero-figure{display:flex;align-items:baseline;gap:10px;margin:6px 0 0}
+  .hero-num{
+    font-size:clamp(62px,7.4vw,86px);font-weight:600;letter-spacing:-.045em;line-height:1.02;
+    font-variant-numeric:tabular-nums;color:var(--text);
+  }
+  .hero-of{font-size:26px;color:#c7c7cc;font-weight:400;letter-spacing:-.01em}
+  .hero-total{font-size:26px;font-weight:500;color:var(--text-3);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .hero-note{font-size:12.5px;color:var(--text-2);margin-top:2px}
+  .hero-track{height:5px;border-radius:999px;background:#eeeef1;margin-top:14px;overflow:hidden;max-width:320px}
+  .hero-track>i{display:block;height:5px;border-radius:999px;background:linear-gradient(90deg,#0a84ff,#0071e3);width:0;transition:width .6s cubic-bezier(.4,0,.2,1)}
+
+  .hero-right{display:flex;flex-direction:column;justify-content:center;gap:8px;border-left:1px solid var(--hairline-2);padding-left:32px}
+  .progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .mini-label{font-size:12px;color:var(--text-3)}
+  .progress-head b{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--text-2)}
+  .progress-head em{font-style:normal;font-weight:600;color:var(--text);margin-left:6px;font-variant-numeric:tabular-nums}
+  .bar{height:6px;border-radius:999px;background:#eeeef1;overflow:hidden}
+  .bar.thin{height:5px}
+  .bar>i{display:block;height:100%;border-radius:999px;background:var(--blue);width:0;transition:width .6s cubic-bezier(.4,0,.2,1)}
+
+  .hero-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin-top:12px}
+  .hero-meta .m{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .hero-meta .m i{font-style:normal;font-size:11.5px;color:var(--text-3)}
+  .hero-meta .m b{
+    font-size:13px;font-weight:500;color:var(--text);
+    font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;line-height:1.4;
+  }
+
+  /* ---------------------------------------------------------------- 指标块 */
+  .tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+  .tile{
+    background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius);
+    box-shadow:0 1px 1px rgba(0,0,0,.02),0 6px 18px -14px rgba(0,0,0,.2);
+    padding:14px 16px 15px;
+  }
+  .tile-k{font-size:12px;color:var(--text-2);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile-tag{font-size:10.5px;color:var(--text-3);background:#f4f4f7;border-radius:5px;padding:1px 5px;letter-spacing:.01em}
+  .tile-v{
+    font-size:27px;font-weight:600;letter-spacing:-.025em;margin-top:5px;line-height:1.15;
+    font-variant-numeric:tabular-nums;color:var(--text);
+  }
+  .tile-v.sm{font-size:23px;letter-spacing:-.015em}
+
+  /* ---------------------------------------------------------------- 布局 */
+  .grid{display:grid;gap:16px;align-items:start}
+  .g2{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+  .g11{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  @media (max-width:940px){
+    .hero{grid-template-columns:minmax(0,1fr);gap:22px}
+    .hero-right{border-left:none;padding-left:0;border-top:1px solid var(--hairline-2);padding-top:20px}
+    .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .g2,.g11{grid-template-columns:minmax(0,1fr)}
+  }
+  @media (max-width:520px){.hero-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.shell{padding:18px 14px 32px}}
+
+  canvas{display:block;width:100%}
+  #c-loss{height:240px}
+  #c-parts,#c-map{height:200px}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--text-2);margin-top:10px}
+  .legend i{display:inline-block;width:9px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+
+  /* 悬停提示：所有图表共用这一套样式 */
+  .tip{
+    position:fixed;z-index:60;pointer-events:none;display:none;
+    background:rgba(255,255,255,.98);border:1px solid var(--hairline);
+    border-radius:12px;padding:9px 12px 10px;min-width:142px;
+    box-shadow:0 12px 32px -14px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.06);
+    font-size:12px;color:var(--text);
+  }
+  .tip-h{font-size:11px;color:var(--text-3);margin-bottom:6px;font-variant-numeric:tabular-nums}
+  .tip-r{display:flex;align-items:baseline;gap:7px;line-height:1.75;white-space:nowrap}
+  .tip-r i{width:7px;height:7px;border-radius:50%;flex:none;transform:translateY(-1px)}
+  .tip-r .n{color:var(--text-2);flex:1}
+  .tip-r b{font-weight:600;font-variant-numeric:tabular-nums}
+  .tip-r em{font-style:normal;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
+
+  /* ---------------------------------------------------------------- 系统资源 */
+  .meter{margin-bottom:12px}
+  .meter:last-of-type{margin-bottom:0}
+  .kv{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12.5px;padding:4px 0}
+  .kv span:first-child{color:var(--text-2)}
+  .kv span:last-child{color:var(--text);font-variant-numeric:tabular-nums}
+  .track{height:5px;border-radius:999px;background:#eeeef1;margin-top:5px;overflow:hidden}
+  .track>i{display:block;height:5px;border-radius:999px;width:0;transition:width .6s cubic-bezier(.4,0,.2,1)}
+  .divider{border-top:1px solid var(--hairline-2);margin-top:14px;padding-top:10px}
+
+  /* ---------------------------------------------------------------- 日志 / 异常 */
+  #logbox{
+    height:268px;overflow:auto;background:var(--surface-soft);border:1px solid var(--hairline);
+    border-radius:var(--radius);padding:12px 14px;
+    font:12px/1.72 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"PingFang SC",monospace;
+    scrollbar-width:thin;
+  }
+  #logbox div{white-space:pre-wrap;word-break:break-all;color:#3a3a3c}
+  #logbox div.w{color:#9a5b00}
+  #logbox div.e{color:#c1121f}
+  .check{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--text-2);cursor:pointer;user-select:none}
+  .check input{accent-color:var(--blue);width:14px;height:14px;margin:0}
+
+  .anom{display:flex;flex-direction:column;gap:8px}
+  .anom div{font-size:12.5px;line-height:1.55;padding:11px 13px;border-radius:var(--radius-sm);background:#f7f7f9;color:var(--text-2)}
+  .anom div::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:8px;vertical-align:1.5px}
+  .anom .error{background:#fdeeee;color:#b3121f}
+  .anom .warn{background:#fff5e8;color:#8f5400}
+  .anom .ok{background:#eefaf1;color:#1a7f37}
+  .rule{font-size:11.5px;line-height:1.65;color:var(--text-3)}
+
+  /* ---------------------------------------------------------------- 完成横幅 */
+  .banner{background:#eefaf1;border-radius:var(--radius-lg);padding:20px 24px;color:#14653a}
+  .banner-title{font-size:15px;font-weight:600;letter-spacing:-.01em}
+  .banner-text{font-size:12.5px;margin-top:5px;color:#2c7a4e}
+  .banner-path{font-size:12px;margin-top:6px;word-break:break-all;color:#2c7a4e}
+  .banner-note{font-size:12px;margin-top:8px;color:#4f8d6b}
+
+  .mono{font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+  .footer{text-align:center;font-size:11.5px;color:var(--text-3);line-height:1.7;padding:2px 0 4px}
+  .auth-fail{margin:15vh auto;max-width:420px;text-align:center;font-size:16px;font-weight:600;color:var(--text)}
+  .auth-fail span{display:block;margin-top:8px;font-size:13px;font-weight:400;color:var(--text-2)}
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important;animation:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff"
+             stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 16.5l4.6-5.2 3.4 2.5L20 5.6"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">训练看板</div>
+        <div class="brand-sub" id="expname">未连接</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="conn"><span id="dot" class="dot"></span><span id="conntext">连接中</span></span>
+      <span id="state" class="badge s-unknown">unknown</span>
+      <select id="expsel" title="切换实验"></select>
+    </div>
+  </div>
+
+  <div id="reportBanner" class="banner" style="display:none"></div>
+
+  <section class="card hero">
+    <div class="hero-left">
+      <div class="hero-eyebrow">训练轮次 · Epoch</div>
+      <div class="hero-figure">
+        <span class="hero-num" id="epochNow">—</span>
+        <span class="hero-of">/</span>
+        <span class="hero-total" id="epochTotal">?</span>
+      </div>
+      <div class="hero-note" id="epochNote">等待训练数据…</div>
+      <div class="hero-track"><i id="epochbar"></i></div>
+    </div>
+
+    <div class="hero-right">
+      <div class="progress-head">
+        <span class="mini-label">迭代进度</span>
+        <b><span id="proginfo">-</span><em id="progpct">0%</em></b>
+      </div>
+      <div class="bar thin"><i id="progbar"></i></div>
+      <div class="hero-meta">
+        <div class="m"><i>预计剩余</i><b id="eta">—</b></div>
+        <div class="m"><i>阶段</i><b id="phase">—</b></div>
+        <div class="m"><i>学习率</i><b id="lr">—</b></div>
+        <div class="m"><i>吞吐</i><b id="speed">—</b></div>
+        <div class="m"><i>心跳</i><b id="heartbeat">—</b></div>
+        <div class="m"><i>设备</i><b id="device">—</b></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="tiles">
+    <div class="tile">
+      <div class="tile-k">训练损失 <span class="tile-tag">total</span></div>
+      <div class="tile-v" id="m-loss">-</div>
+    </div>
+    <div class="tile">
+      <div class="tile-k">mAP@0.5</div>
+      <div class="tile-v" id="m-map50">-</div>
+    </div>
+    <div class="tile">
+      <div class="tile-k">mAP@0.5:0.95</div>
+      <div class="tile-v" id="m-map">-</div>
+    </div>
+    <div class="tile">
+      <div class="tile-k">本轮平均损失</div>
+      <div class="tile-v" id="m-epoch">-</div>
+    </div>
+    <div class="tile">
+      <div class="tile-k">num_fg <span class="tile-tag">前景数</span></div>
+      <div class="tile-v sm" id="m-fg">-</div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">训练损失 total</span>
+        <span class="card-note" id="losscount"></span>
+      </div>
+      <canvas id="c-loss"></canvas>
+      <div class="legend"><span><i style="background:#0071e3"></i>total</span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span class="card-title">系统资源</span></div>
+      <div class="meter">
+        <div class="kv"><span>CPU</span><span id="sys-cpu">-</span></div>
+        <div class="track"><i id="sys-cpu-bar" style="background:#0071e3"></i></div>
+      </div>
+      <div class="meter">
+        <div class="kv"><span>内存</span><span id="sys-mem">-</span></div>
+        <div class="track"><i id="sys-mem-bar" style="background:#34c759"></i></div>
+      </div>
+      <div class="meter">
+        <div class="kv"><span>磁盘剩余</span><span id="sys-disk">-</span></div>
+        <div class="track"><i id="sys-disk-bar" style="background:#ff9500"></i></div>
+      </div>
+      <div class="kv"><span>训练进程 RSS</span><span id="sys-rss">-</span></div>
+      <div id="gpu-wrap" style="display:none">
+        <div class="meter" style="margin-top:8px">
+          <div class="kv"><span>GPU</span><span id="sys-gpu">-</span></div>
+          <div class="track"><i id="sys-gpu-bar" style="background:#af52de"></i></div>
+        </div>
+      </div>
+      <div class="divider">
+        <div class="kv"><span>状态机</span><span id="kv-state">-</span></div>
+        <div class="kv"><span>进程 PID</span><span id="kv-pid">-</span></div>
+        <div class="kv"><span>指标点 / 评估数</span><span id="kv-counts">-</span></div>
+        <div class="kv"><span>最佳 mAP@0.5:0.95</span><span id="kv-best">-</span></div>
+        <div class="kv"><span>设备 / 类别 / batch</span><span id="kv-meta">-</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g11">
+    <div class="card">
+      <div class="card-head"><span class="card-title">损失分量 iou / obj / cls</span></div>
+      <canvas id="c-parts"></canvas>
+      <div class="legend">
+        <span><i style="background:#34c759"></i>iou</span>
+        <span><i style="background:#ff9500"></i>obj</span>
+        <span><i style="background:#af52de"></i>cls</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">验证 mAP</span>
+        <span class="card-note">按 epoch，每 5 轮一次</span>
+      </div>
+      <canvas id="c-map"></canvas>
+      <div class="legend">
+        <span><i style="background:#0071e3"></i>mAP@0.5</span>
+        <span><i style="background:#34c759"></i>mAP@0.5:0.95</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">运行日志</span>
+        <label class="check"><input type="checkbox" id="autoscroll" checked> 自动滚动</label>
+      </div>
+      <div id="logbox"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><span class="card-title">异常与事件</span></div>
+      <div id="anom" class="anom"></div>
+      <div class="rule" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline-2)">
+        判定规则：loss 非有限 → 红；loss &gt; 近 50 条中位数 3 倍 → 橙；心跳超 2 分钟无更新 → 红「疑似卡住」；
+        进程已退出但状态仍是 running → 红；mAP 连续 3 次不升 → 橙。
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    只读看板 · 数据来自 workdirs/&lt;exp&gt;/metrics.jsonl 与 train.log · 刷新由 SSE 推送
+  </div>
+</div>
+
+<div id="tip" class="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+const TOKEN = qs.get('token') || '';
+const STATIC = qs.get('static') === '1';  /* 单帧快照：不建 SSE，便于截图/嵌入 */
+
+const S = {
+  exp: qs.get('exp') || '',
+  seq: 0,
+  logOffset: 0,
+  iters: [],
+  evals: [],
+  meta: {},
+  es: null,
+  pollTimer: null,
+  lastMsg: 0
+};
+
+const MAX_ITERS = 4000, MAX_LOGS = 800;
+const C = { blue: '#0071e3', green: '#34c759', orange: '#ff9500', purple: '#af52de' };
+
+function q(path, extra) {
+  const p = new URLSearchParams({ exp: S.exp, token: TOKEN, ...(extra || {}) });
+  return path + '?' + p.toString();
+}
+function fmt(v, d = 3) {
+  if (v === null || v === undefined || Number.isNaN(v)) return '-';
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '-';
+  if (Math.abs(n) >= 1000) return n.toFixed(0);
+  if (Math.abs(n) < 0.001 && n !== 0) return n.toExponential(2);
+  return n.toFixed(d);
+}
+function fmtInt(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toLocaleString('en-US') : '-';
+}
+function fmtEta(sec) {
+  if (sec === null || sec === undefined || !Number.isFinite(sec)) return '—';
+  const s = Math.max(0, Math.round(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+}
+function alpha(hex, a) {
+  const h = hex.replace('#', '');
+  const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/* ---------------------------------------------------------------- 画图 */
+const CH_PAD = { l: 50, r: 12, t: 14, b: 24 };
+
+/* 数据点标记的抽样：点间距 >= 6px 时全标；太密才按步长取，并始终保留首尾与拐点 */
+function pickMarkIdx(points, plotWidth) {
+  const n = points.length;
+  const spacing = 16;  /* 标记至少隔 16px，否则白边互相压住、糊成一条带 */
+  if (n <= Math.max(8, Math.floor((plotWidth || 600) / spacing))) return points.map((_, i) => i);
+  const keep = new Set([0, n - 1]);
+  const step = Math.max(2, Math.ceil((n * spacing) / (plotWidth || 600)));
+  for (let i = step; i < n - 1; i += step) keep.add(i);
+  let turns = 0;
+  for (let i = 1; i < n - 1 && turns < 12; i++) {
+    const a = points[i - 1].y, b = points[i].y, c = points[i + 1].y;
+    if ((b - a) * (c - b) < 0) { keep.add(i); turns += 1; }
+  }
+  return [...keep].sort((a, b) => a - b);
+}
+
+function fmtDelta(d) {
+  const a = Math.abs(d);
+  return a > 0 && a < 0.001 ? a.toFixed(4) : a.toFixed(3);
+}
+
+function drawDot(ctx, px, py, color, r) {
+  ctx.beginPath(); ctx.fillStyle = '#fff'; ctx.arc(px, py, r + 1.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.fillStyle = color; ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+}
+
+/* LTTB 降采样：把上千个点压到「每像素 2 个」量级，同时保住尖峰与拐点（纯抽样会削峰） */
+function lttb(points, threshold) {
+  const n = points.length;
+  if (threshold >= n || threshold < 3) return points;
+  const out = [points[0]];
+  const bucket = (n - 2) / (threshold - 2);
+  let a = 0;
+  for (let i = 0; i < threshold - 2; i++) {
+    const s0 = Math.floor((i + 1) * bucket) + 1;
+    const s1 = Math.min(Math.floor((i + 2) * bucket) + 1, n);
+    let ax = 0, ay = 0, cnt = 0;
+    for (let j = s0; j < s1; j++) { ax += points[j].x; ay += points[j].y; cnt++; }
+    if (!cnt) { ax = points[Math.min(s0, n - 1)].x; ay = points[Math.min(s0, n - 1)].y; cnt = 1; }
+    ax /= cnt; ay /= cnt;
+    const f0 = Math.floor(i * bucket) + 1;
+    const f1 = Math.min(Math.floor((i + 1) * bucket) + 1, n);
+    let best = -1, idx = f0;
+    for (let j = f0; j < f1; j++) {
+      const area = Math.abs((points[a].x - ax) * (points[j].y - points[a].y) -
+                            (points[a].x - points[j].x) * (ay - points[a].y));
+      if (area > best) { best = area; idx = j; }
+    }
+    out.push(points[idx]);
+    a = idx;
+  }
+  out.push(points[n - 1]);
+  return out;
+}
+
+/* 1/2/5×10^k 的「整」步长，保证刻度落在好看的数字上 */
+function niceStep(span, maxTicks) {
+  const raw = span / Math.max(1, maxTicks);
+  if (!(raw > 0)) return 1;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  return Math.max(1, Math.round(step));
+}
+
+function xTicks(x0, x1, plotWidth) {
+  const maxTicks = Math.max(3, Math.min(8, Math.floor(plotWidth / 64)));
+  const step = niceStep(x1 - x0, maxTicks);
+  const ticks = [];
+  for (let v = Math.ceil(x0 / step) * step; v <= x1 - step * 0.4; v += step) ticks.push(v);
+  ticks.push(x1);                       /* 末端永远有标签，范围不被截断 */
+  return ticks;
+}
+
+function fmtTick(v, isEpoch) {
+  if (isEpoch) return String(Math.round(v));
+  if (v >= 10000) return (v / 1000).toFixed(0) + 'k';
+  if (v >= 1000) return (v / 1000).toFixed(1).replace('.0', '') + 'k';
+  return String(Math.round(v));
+}
+
+/* 按 x 二分找最近点：几千个点也不会拖慢悬停 */
+function nearestIdx(points, x) {
+  const n = points.length;
+  if (!n) return -1;
+  if (x <= points[0].x) return 0;
+  if (x >= points[n - 1].x) return n - 1;
+  let lo = 0, hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid].x < x) lo = mid + 1; else hi = mid;
+  }
+  const b = points[lo], a = points[Math.max(0, lo - 1)];
+  return (x - a.x <= b.x - x) ? Math.max(0, lo - 1) : lo;
+}
+
+function nearestByX(points, x) {
+  const i = nearestIdx(points, x);
+  return i < 0 ? null : points[i];
+}
+
+function drawChart(cv, series, opt = {}) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 400, h = cv.clientHeight || 180;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  cv._redraw = () => drawChart(cv, series, opt);
+  cv._chart = null;
+
+  const pad = CH_PAD;
+  const pw = Math.max(10, w - pad.l - pad.r), ph = Math.max(10, h - pad.t - pad.b);
+  const FONT = '10.5px -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif';
+  const valid = series
+    .map(s => ({ ...s, points: (s.points || []).filter(p => p && Number.isFinite(p.y)) }))
+    .filter(s => s.points.length);
+  if (!valid.length) {
+    ctx.fillStyle = '#a1a1a6'; ctx.font = '12px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+    ctx.fillText(opt.empty || '等待数据…', pad.l, pad.t + ph / 2);
+    return;
+  }
+
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of valid) for (const p of s.points) {
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+  }
+  if (x1 === x0) x1 = x0 + 1;
+  if (opt.yFrom0) y0 = Math.min(0, y0);
+  if (y1 === y0) y1 = y0 + (Math.abs(y0) * 0.1 || 1);
+  const yMinData = y0;
+  const span = y1 - y0;
+  y0 -= span * 0.06; y1 += span * 0.08;
+  if (yMinData >= 0 && y0 < 0) y0 = 0;   /* 非负指标不要出现负刻度 */
+  /* 数据几乎没变化时（跨度 < 2%），把 y 轴撑到 2%：否则 0.01 的抖动会被放大成一条悬崖 */
+  const minSpan = Math.max(Math.abs(y0), Math.abs(y1)) * 0.02;
+  if (y1 - y0 < minSpan) {
+    const mid = (y0 + y1) / 2;
+    y0 = mid - minSpan / 2; y1 = mid + minSpan / 2;
+  }
+  if (opt.yFrom0) y0 = Math.max(0, y0);   /* mAP 这类指标不该出现负刻度 */
+
+  const X = v => pad.l + (v - x0) / (x1 - x0) * pw;
+  const Y = v => pad.t + (1 - (v - y0) / (y1 - y0)) * ph;
+  const dec = (y1 - y0) < 1 ? 3 : 2;
+
+  /* 网格：只留横向细线，弱化坐标轴存在感 */
+  ctx.strokeStyle = '#f0f0f3'; ctx.lineWidth = 1;
+  ctx.font = FONT; ctx.fillStyle = '#a1a1a6'; ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 3; i++) {
+    const yv = y0 + (y1 - y0) * i / 3, py = Math.round(Y(yv)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(pad.l + pw, py); ctx.stroke();
+    ctx.fillText(fmt(yv, dec), 2, py);
+  }
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#a1a1a6';
+  /* 自适应 x 刻度：按宽度定个数，挤不下的跳过，末端刻度优先保留 */
+  const isEpoch = opt.xLabel === 'epoch';
+  const tickVals = xTicks(x0, x1, pw);
+  const placed = [];
+  tickVals.forEach((v, i) => {
+    const labelText = fmtTick(v, isEpoch);
+    const tw = ctx.measureText(labelText).width;
+    let left = X(v) - tw / 2;
+    if (left < pad.l) left = pad.l;
+    if (left + tw > pad.l + pw) left = pad.l + pw - tw;
+    const isLast = i === tickVals.length - 1;
+    if (placed.length && left < placed[placed.length - 1].right + 8) {
+      if (isLast) { placed.pop(); placed.push({ left, right: left + tw, labelText }); }
+      return;
+    }
+    placed.push({ left, right: left + tw, labelText });
+  });
+  for (const t of placed) ctx.fillText(t.labelText, t.left, h - 6);
+
+  /* 点太多时用 LTTB 降采样画线（每像素约 2 点），尖峰/拐点保留；悬停仍用全量数据 */
+  const maxPts = Math.max(160, Math.round(pw * 2));
+  const cacheKey = pw + ':' + valid.map(s => s.points.length).join(',');
+  if (!cv._down || cv._down.key !== cacheKey) {
+    cv._down = {
+      key: cacheKey,
+      items: valid.map(s => (s.points.length > maxPts ? lttb(s.points, maxPts) : s.points)),
+    };
+  }
+  const drawPts = cv._down.items;
+
+  valid.forEach((s, si) => {
+    const line = drawPts[si];
+    /* 面积渐变：单序列曲线用一层极淡的填充，视觉更柔和 */
+    if (opt.area && line.length > 1) {
+      ctx.beginPath();
+      line.forEach((p, i) => { i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)); });
+      ctx.lineTo(X(line[line.length - 1].x), pad.t + ph);
+      ctx.lineTo(X(line[0].x), pad.t + ph);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
+      g.addColorStop(0, alpha(s.color, 0.16));
+      g.addColorStop(1, alpha(s.color, 0));
+      ctx.fillStyle = g; ctx.fill();
+    }
+
+    if (line.length > 1) {
+      ctx.beginPath();
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      line.forEach((p, i) => { i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)); });
+      ctx.stroke();
+    }
+
+    /* 实际数据点标记：点够稀疏就全标，太密才抽样（首尾与拐点必留） */
+    for (const i of pickMarkIdx(s.points, pw)) {
+      const p = s.points[i];
+      drawDot(ctx, X(p.x), Y(p.y), s.color, 2.6);
+    }
+  });
+
+  /* 悬停：竖向参考线 + 对应轮次放大高亮（二分找最近点，不随点数退化） */
+  const hover = cv._hover;
+  if (hover && Number.isFinite(hover.x)) {
+    const gx = X(hover.x);
+    ctx.strokeStyle = 'rgba(0,0,0,.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(gx) + 0.5, pad.t); ctx.lineTo(Math.round(gx) + 0.5, pad.t + ph); ctx.stroke();
+    for (const s of valid) {
+      const best = nearestByX(s.points, hover.x);
+      if (!best) continue;
+      ctx.beginPath();
+      ctx.strokeStyle = alpha(s.color, 0.32);
+      ctx.lineWidth = 2;
+      ctx.arc(X(best.x), Y(best.y), 7.5, 0, Math.PI * 2);
+      ctx.stroke();
+      drawDot(ctx, X(best.x), Y(best.y), s.color, 4);
+    }
+  }
+
+  cv._chart = { series: valid, pad, pw, w, h, x0, x1, y0, y1, X, Y, dec };
+}
+
+/* ---------------------------------------------------------------- 悬停交互 */
+const tipEl = () => document.getElementById('tip');
+
+function showTip(ev, html) {
+  const el = tipEl();
+  el.innerHTML = html;
+  el.style.display = 'block';
+  const gap = 14;
+  let x = ev.clientX + gap;
+  let y = ev.clientY - el.offsetHeight - gap;
+  if (x + el.offsetWidth > window.innerWidth - 8) x = ev.clientX - el.offsetWidth - gap;
+  if (y < 8) y = ev.clientY + gap;
+  el.style.left = Math.max(8, x) + 'px';
+  el.style.top = y + 'px';
+}
+
+function hideTip() {
+  const el = tipEl();
+  if (el) el.style.display = 'none';
+}
+
+function pointsAtX(chart, x) {
+  const tol = Math.max((chart.x1 - chart.x0) * 0.03, 0.5);
+  const out = [];
+  for (const s of chart.series) {
+    const i = nearestIdx(s.points, x);
+    if (i < 0) continue;
+    const p = s.points[i];
+    if (Math.abs(p.x - x) > tol) continue;
+    out.push({ s, p, prev: i > 0 ? s.points[i - 1] : null });
+  }
+  return out;
+}
+
+function buildTip(rows) {
+  if (!rows.length) return '';
+  const head = rows[0].p.label || '';
+  const body = rows.map(({ s, p, prev }) => {
+    const d = prev ? p.y - prev.y : null;
+    const delta = (d === null || !Number.isFinite(d) || d === 0) ? '' :
+      `<em>${d > 0 ? '▲' : '▼'} ${fmtDelta(d)}</em>`;
+    return `<div class="tip-r"><i style="background:${s.color}"></i>` +
+      `<span class="n">${s.name || ''}</span><b>${fmt(p.y, 3)}</b>${delta}</div>`;
+  }).join('');
+  return `<div class="tip-h">${head}</div>${body}`;
+}
+
+function handleHover(cv, ev) {
+  const chart = cv._chart;
+  if (!chart || !ev) return;
+  const rect = cv.getBoundingClientRect();
+  const mx = ev.clientX - rect.left;
+  if (mx < chart.pad.l - 12 || mx > chart.w - chart.pad.r + 12) { clearChartHover(cv); return; }
+
+  /* 像素 → 数据 x，再二分找最近点（点数量级 1e3~1e4 也不掉帧） */
+  const dataX = chart.x0 + (mx - chart.pad.l) / chart.pw * (chart.x1 - chart.x0);
+  let best = null, bd = 26;
+  for (const s of chart.series) {
+    const p = nearestByX(s.points, dataX);
+    if (!p) continue;
+    const d = Math.abs(chart.X(p.x) - mx);
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (!best) { clearChartHover(cv); return; }
+
+  if (!cv._hover || cv._hover.x !== best.x) {
+    cv._hover = { x: best.x };
+    if (cv._redraw) cv._redraw();
+  }
+  showTip(ev, buildTip(pointsAtX(chart, best.x)));
+}
+
+function attachChartHover(cv) {
+  let frame = 0, lastEv = null;
+  cv.addEventListener('mousemove', ev => {
+    lastEv = ev;
+    if (frame) return;                       /* 每帧最多处理一次，避免高频重绘 */
+    frame = requestAnimationFrame(() => { frame = 0; handleHover(cv, lastEv); });
+  });
+  cv.addEventListener('mouseleave', () => {
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    clearChartHover(cv);
+  });
+}
+
+function clearChartHover(cv) {
+  hideTip();
+  if (cv._hover) {
+    cv._hover = null;
+    if (cv._redraw) cv._redraw();
+  }
+}
+
+/* ---------------------------------------------------------------- 渲染 */
+function renderReportBanner(st) {
+  const box = $('reportBanner');
+  const done = ['finished', 'failed', 'killed', 'dead'].includes(st.state);
+  if (!done) { box.style.display = 'none'; return; }
+
+  box.style.display = '';
+  box.innerHTML = '';
+
+  const t = document.createElement('div');
+  t.className = 'banner-title';
+  t.textContent = st.state === 'finished' ? '训练已完成' : `训练已结束（${st.state}）`;
+  box.appendChild(t);
+
+  const d = document.createElement('div');
+  d.className = 'banner-text';
+  d.textContent = st.report_file
+    ? '已生成单文件看板（含本次全部结果与曲线，可直接双击打开、不依赖本服务）：'
+    : '静态看板生成中，稍后可在训练输出目录找到：';
+  box.appendChild(d);
+
+  const p = document.createElement('div');
+  p.className = 'banner-path mono';
+  p.textContent = st.report_path || '-';
+  box.appendChild(p);
+
+  const n = document.createElement('div');
+  n.className = 'banner-note';
+  n.textContent = '实时页面稍后会自动关闭；需要继续查看历史请用 --keep-alive 启动。';
+  box.appendChild(n);
+}
+
+function renderStatus(st) {
+  S.meta = st.meta || {};
+  renderReportBanner(st);
+  $('state').textContent = st.state;
+  $('state').className = 'badge s-' + (['running','finished','failed','killed','dead'].includes(st.state) ? st.state : 'unknown');
+  $('expname').textContent = st.exp;
+
+  /* —— 核心信息：训练轮次 */
+  const totalEp = Number(st.total_epochs) || 0;
+  const curEp = Number(st.epoch) || 0;
+  $('epochNow').textContent = curEp ? fmtInt(curEp) : '—';
+  $('epochTotal').textContent = totalEp ? fmtInt(totalEp) : '?';
+  $('epochbar').style.width = (totalEp ? Math.min(100, curEp / totalEp * 100) : 0).toFixed(1) + '%';
+  const perEp = st.iters_per_epoch ? `每轮 ${st.iters_per_epoch} 迭代` : '';
+  $('epochNote').textContent = totalEp
+    ? `计划 ${fmtInt(totalEp)} 轮${perEp ? ' · ' + perEp : ''}${curEp ? '' : ' · 尚未开始'}`
+    : '轮次信息待上报';
+
+  /* —— 迭代进度 */
+  const pct = st.total_iters ? Math.min(100, st.global_iter / st.total_iters * 100) : 0;
+  $('proginfo').textContent = `iter ${fmtInt(st.global_iter || 0)} / ${st.total_iters ? fmtInt(st.total_iters) : '?'}`;
+  $('progpct').textContent = pct.toFixed(1) + '%';
+  $('progbar').style.width = pct.toFixed(1) + '%';
+
+  $('eta').textContent = fmtEta(st.eta_sec);
+  $('phase').textContent = ({ warmup: '预热 warmup', cosine: '余弦退火', no_aug: '末段无增强', unknown: '—' }[st.phase] || st.phase || '—');
+  $('heartbeat').textContent = (st.heartbeat_age === null || st.heartbeat_age === undefined) ? '—' : st.heartbeat_age.toFixed(1) + ' s';
+  $('lr').textContent = fmt(st.lr, 6);
+  $('speed').textContent = st.speed ? st.speed.toFixed(1) + ' 图/s' : '—';
+  const m = st.meta || {};
+  $('device').textContent = [m.device, m.num_classes ? m.num_classes + ' 类' : '', m.batch_size ? 'batch ' + m.batch_size : '', m.size_mode || ''].filter(Boolean).join(' · ') || '—';
+
+  $('m-loss').textContent = fmt((st.loss || {}).total, 3);
+  $('m-map50').textContent = fmt((st.best || {}).mAP50, 3);
+  $('m-map').textContent = fmt((st.best || {}).mAP50_95, 3);
+  $('m-epoch').textContent = fmt(st.epoch_avg_loss, 3);
+  $('m-fg').textContent = st.num_fg === null || st.num_fg === undefined ? '-' : st.num_fg;
+
+  const sys = st.system || {};
+  $('sys-cpu').textContent = `${sys.cpu_percent ?? '-'}% / ${sys.cpu_count ?? '-'} 核`;
+  $('sys-cpu-bar').style.width = Math.min(100, sys.cpu_percent || 0) + '%';
+  $('sys-mem').textContent = `${sys.mem_used_gb ?? '-'} / ${sys.mem_total_gb ?? '-'} GB`;
+  $('sys-mem-bar').style.width = Math.min(100, sys.mem_percent || 0) + '%';
+  $('sys-disk').textContent = `${sys.disk_free_gb ?? '-'} GB（已用 ${sys.disk_percent ?? '-'}%）`;
+  $('sys-disk-bar').style.width = Math.min(100, sys.disk_percent || 0) + '%';
+  $('sys-rss').textContent = sys.proc ? sys.proc.rss_mb + ' MB' : '-';
+  if (sys.gpu && sys.gpu.length) {
+    $('gpu-wrap').style.display = '';
+    const g = sys.gpu[0];
+    $('sys-gpu').textContent = `${g.util}% · ${g.mem_used_mb}/${g.mem_total_mb} MB · ${g.temp_c}°C`;
+    $('sys-gpu-bar').style.width = g.util + '%';
+  } else {
+    $('gpu-wrap').style.display = 'none';
+  }
+
+  const anom = st.anomaly || [];
+  const box = $('anom');
+  box.innerHTML = '';
+  if (!anom.length) {
+    const d = document.createElement('div');
+    d.className = 'ok';
+    d.textContent = st.state === 'running' ? '暂无异常，训练正常' : '无异常记录';
+    box.appendChild(d);
+  } else {
+    for (const a of anom) {
+      const d = document.createElement('div');
+      d.className = a.level;
+      d.textContent = a.msg;
+      box.appendChild(d);
+    }
+  }
+  $('kv-state').textContent = st.state;
+  $('kv-pid').textContent = st.pid ? `${st.pid}（${st.alive ? '存活' : '已退出'}）` : '-';
+  $('kv-counts').textContent = `${(st.counts || {}).iters ?? 0} / ${(st.counts || {}).evals ?? 0}`;
+  $('kv-best').textContent = fmt((st.best || {}).mAP50_95, 4);
+  $('kv-meta').textContent = [m.device, m.num_classes, m.batch_size].filter(v => v !== undefined && v !== null).join(' / ') || '-';
+
+  if (st.state === 'finished' || st.state === 'failed' || st.state === 'dead' || st.state === 'killed') {
+    stopPolling();
+  }
+}
+
+function renderCharts() {
+  /* 每个点都带 label，悬停时据此显示「第几轮 / 第几 iter」 */
+  const iterPts = key => S.iters.map(r => ({
+    x: r.global_iter,
+    y: (r.loss || {})[key],
+    label: `epoch ${r.epoch} · iter ${r.global_iter}`,
+  }));
+  const lossSeries = [{ name: 'total', color: C.blue, points: iterPts('total') }];
+  drawChart($('c-loss'), lossSeries, { area: true });
+  $('losscount').textContent = S.iters.length ? `按 iter · ${S.iters.length} 点` : '';
+
+  const parts = [
+    { name: 'iou', color: C.green, points: iterPts('iou') },
+    { name: 'obj', color: C.orange, points: iterPts('obj') },
+    { name: 'cls', color: C.purple, points: iterPts('cls') },
+  ];
+  drawChart($('c-parts'), parts, {});
+
+  const mapSeries = [
+    { name: 'mAP@0.5', color: C.blue, points: S.evals.map(e => ({ x: e.epoch, y: e.mAP50, label: `epoch ${e.epoch}` })) },
+    { name: 'mAP@0.5:0.95', color: C.green, points: S.evals.map(e => ({ x: e.epoch, y: e.mAP50_95, label: `epoch ${e.epoch}` })) },
+  ];
+  drawChart($('c-map'), mapSeries, { yFrom0: true, xLabel: 'epoch', empty: '还没有评估结果（每 5 轮一次）' });
+}
+
+function appendLogs(lines) {
+  if (!lines || !lines.length) return;
+  const box = $('logbox');
+  for (const line of lines) {
+    const d = document.createElement('div');
+    if (line.includes(' WARN ')) d.className = 'w';
+    else if (line.includes(' ERROR')) d.className = 'e';
+    d.textContent = line;
+    box.appendChild(d);
+  }
+  while (box.childNodes.length > MAX_LOGS) box.removeChild(box.firstChild);
+  if ($('autoscroll').checked) box.scrollTop = box.scrollHeight;
+}
+
+function applyMetrics(records) {
+  let newIter = false, newEval = false;
+  for (const r of records) {
+    if (r.seq !== undefined) {
+      if (r.seq <= S.seq) continue;
+      S.seq = r.seq;
+    }
+    /* 新一轮「全新训练」（meta 且不是续训）：丢掉上一轮的曲线点。
+       否则同一实验名重跑时，两轮的 global_iter 都从 0 起，折线会先冲到 40 再跳回 10。 */
+    if (r.type === 'meta' && !r.resume_from) {
+      S.iters = []; S.evals = []; newIter = true; newEval = true;
+      continue;
+    }
+    if (r.type === 'iter') { S.iters.push(r); newIter = true; }
+    else if (r.type === 'eval') { S.evals.push(r); newEval = true; }
+    else if (r.type === 'meta') { S.meta = r; }
+  }
+  if (S.iters.length > MAX_ITERS) S.iters = S.iters.slice(-MAX_ITERS);
+  if (newIter || newEval) renderCharts();
+}
+
+/* ---------------------------------------------------------------- 连接 */
+function setConn(on, text) {
+  $('dot').className = 'dot ' + (on ? 'on' : 'off');
+  $('conntext').textContent = text;
+}
+
+function connect() {
+  if (S.es) { S.es.close(); S.es = null; }
+  const url = `/api/stream?exp=${encodeURIComponent(S.exp)}&since=${S.seq}&offset=${S.logOffset}&token=${encodeURIComponent(TOKEN)}`;
+  const es = new EventSource(url);
+  S.es = es;
+
+  es.onopen = () => { setConn(true, '实时推送中'); S.lastMsg = Date.now(); };
+
+  es.onmessage = ev => {
+    let data;
+    try { data = JSON.parse(ev.data); } catch (e) { return; }
+    S.lastMsg = Date.now();
+    if (data.status) renderStatus(data.status);
+    applyMetrics(data.metrics || []);
+    appendLogs(data.logs || []);
+    if (typeof data.log_offset === 'number') S.logOffset = data.log_offset;
+  };
+
+  es.onerror = () => {
+    setConn(false, '重连中…');
+    es.close(); S.es = null;
+    setTimeout(connect, 2000);
+  };
+}
+
+async function bootstrap() {
+  let exps = [];
+  try {
+    const r = await fetch(`/api/experiments?token=${encodeURIComponent(TOKEN)}`);
+    if (r.status === 401) {
+      document.body.innerHTML = '<div class="auth-fail">访问口令不正确<span>请在地址后加 ?token=你的口令</span></div>';
+      return;
+    }
+    exps = (await r.json()).experiments || [];
+  } catch (e) { /* 忽略，下面兜底 */ }
+
+  const sel = $('expsel');
+  sel.innerHTML = '';
+  if (!exps.length) {
+    sel.innerHTML = '<option>无实验</option>';
+    setConn(false, 'workdirs 下暂无实验');
+    return;
+  }
+  for (const e of exps) {
+    const o = document.createElement('option');
+    o.value = e.name; o.textContent = e.name;
+    sel.appendChild(o);
+  }
+  if (!S.exp || !exps.some(e => e.name === S.exp)) S.exp = exps[0].name;
+  sel.value = S.exp;
+
+  sel.onchange = () => {
+    S.exp = sel.value; S.seq = 0; S.logOffset = 0; S.iters = []; S.evals = [];
+    $('logbox').innerHTML = '';
+    history.replaceState(null, '', `?exp=${encodeURIComponent(S.exp)}${TOKEN ? '&token=' + encodeURIComponent(TOKEN) : ''}`);
+    renderCharts();
+    connect();
+  };
+
+  try {
+    const r = await fetch(q('/api/status'));
+    renderStatus(await r.json());
+    const m = await (await fetch(q('/api/metrics', { since: 0, limit: MAX_ITERS }))).json();
+    applyMetrics(m.records || []);
+    const l = await (await fetch(q('/api/logs', { offset: 0 }))).json();
+    appendLogs(l.lines || []);
+    if (typeof l.offset === 'number') S.logOffset = l.offset;
+  } catch (e) { /* SSE 会补上 */ }
+
+  renderCharts();
+  if (!STATIC) { connect(); startPolling(); }
+  else { setConn(true, '快照模式'); }
+}
+
+/* SSE 挂掉时的兜底轮询（10s），SSE 正常时只更新状态不重复拉曲线 */
+function startPolling() {
+  if (S.pollTimer) return;
+  S.pollTimer = setInterval(async () => {
+    if (S.es && S.es.readyState === 1 && Date.now() - S.lastMsg < 8000) return;
+    try {
+      const st = await (await fetch(q('/api/status'))).json();
+      renderStatus(st);
+      const m = await (await fetch(q('/api/metrics', { since: S.seq, limit: MAX_ITERS }))).json();
+      applyMetrics(m.records || []);
+      const l = await (await fetch(q('/api/logs', { offset: S.logOffset }))).json();
+      appendLogs(l.lines || []);
+      if (l.offset) S.logOffset = l.offset;
+    } catch (e) { /* 忽略 */ }
+  }, 10000);
+}
+function stopPolling() { if (S.pollTimer) { clearInterval(S.pollTimer); S.pollTimer = null; } }
+
+window.addEventListener('resize', () => { renderCharts(); });
+['c-loss', 'c-parts', 'c-map'].forEach(id => attachChartHover($(id)));
+bootstrap();
+</script>
+</body>
+</html>

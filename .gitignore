@@ -1,0 +1,33 @@
+# 权重缓存（见开发文档 §3）
+weights/
+*.pth
+
+# 训练输出
+workdirs/
+
+# 由 prepare_dataset.py 生成的数据集（硬链接，不入库）
+datasets/demo/
+
+# 由 split_dataset.py 生成的划分清单（图片与标注仍在源数据集目录，不复制）
+datasets/*/train.txt
+datasets/*/val.txt
+datasets/*/split.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 文档备份
+docs/*.bak
+
+# Codex/WorkBuddy 会话缓存、实验日志与临时产物
+.workbuddy/
